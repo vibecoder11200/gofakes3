@@ -268,24 +268,68 @@ func v4SignVerify(r *http.Request, getSecret func(accessKey string) (string, Err
 	// Get hmac signing key.
 	signingKey := getSigningKey(secretKey, signV4Values.Credential.scope.date, signV4Values.Credential.scope.region)
 
-	var newSignature string
+	hashedPayload := getContentSha256Cksum(r)
 	if isUnsignedPayload {
-		hashedPayload := "UNSIGNED-PAYLOAD"
-		canonicalRequest := getCanonicalRequest(extractedSignedHeaders, hashedPayload, rawquery, req.URL.Path, req.Method)
+		hashedPayload = "UNSIGNED-PAYLOAD"
+	}
+
+	computeSignature := func(headers http.Header, method string) string {
+		canonicalRequest := getCanonicalRequest(headers, hashedPayload, rawquery, req.URL.Path, method)
 		stringToSign := getStringToSign(canonicalRequest, t, signV4Values.Credential.getScope())
-		newSignature = getSignature(signingKey, stringToSign)
-	} else {
-		hashedPayload := getContentSha256Cksum(r)
-		canonicalRequest := getCanonicalRequest(extractedSignedHeaders, hashedPayload, rawquery, req.URL.Path, req.Method)
-		stringToSign := getStringToSign(canonicalRequest, t, signV4Values.Credential.getScope())
-		newSignature = getSignature(signingKey, stringToSign)
+		return getSignature(signingKey, stringToSign)
 	}
 
 	// Verify if signature match.
-	if !compareSignatureV4(newSignature, signV4Values.Signature) {
-		return errSignatureDoesNotMatch
+	if compareSignatureV4(computeSignature(extractedSignedHeaders, req.Method), signV4Values.Signature) {
+		return ErrNone
 	}
 
-	// Return Error none.
-	return ErrNone
+	// Cloudflare (and some other reverse proxies) turn HEAD requests into
+	// GET when fetching from the origin for cache purposes: the signature
+	// was computed for HEAD while the request arrives as GET, failing every
+	// verification (rclone's post-upload HeadObject died on this through
+	// tunnels). Retry the canonical computation with the sibling method.
+	if req.Method == "GET" {
+		if compareSignatureV4(computeSignature(extractedSignedHeaders, "HEAD"), signV4Values.Signature) {
+			return ErrNone
+		}
+	}
+
+	// Reverse proxies may additionally rewrite or strip a signed
+	// Accept-Encoding (Cloudflare normalizes it to "gzip, br"). The original
+	// value cannot be recovered, so retry with the values common clients
+	// sign, crossed with both read-only methods.
+	if contains(signV4Values.SignedHeaders, "accept-encoding") {
+		received := extractedSignedHeaders.Get("Accept-Encoding")
+		methods := []string{req.Method}
+		if req.Method == "GET" {
+			methods = append(methods, "HEAD")
+		}
+		for _, candidate := range acceptEncodingFallbacks(received) {
+			trial := extractedSignedHeaders.Clone()
+			trial.Set("Accept-Encoding", candidate)
+			for _, method := range methods {
+				if compareSignatureV4(computeSignature(trial, method), signV4Values.Signature) {
+					return ErrNone
+				}
+			}
+		}
+	}
+
+	return errSignatureDoesNotMatch
+}
+
+// acceptEncodingFallbacks lists Accept-Encoding values worth retrying when a
+// proxy may have altered the signed header: whatever arrived plus the values
+// signed by the common S3 clients (aws-sdk-go/v2 sends identity on HEAD,
+// rclone and browsers send gzip variants).
+func acceptEncodingFallbacks(received string) []string {
+	fallbacks := []string{"identity", "gzip", "gzip, br", "gzip, deflate", "gzip, deflate, br", ""}
+	out := fallbacks[:0:0]
+	for _, v := range fallbacks {
+		if v != received {
+			out = append(out, v)
+		}
+	}
+	return out
 }

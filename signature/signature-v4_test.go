@@ -175,6 +175,114 @@ func TestV4SignVerifyWithSecret(t *testing.T) {
 	}
 }
 
+func TestAcceptEncodingProxyRewrite(t *testing.T) {
+	ctx := context.Background()
+	bodyHash := "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+	testCases := []struct {
+		name string
+		// how the request is mutated after signing, simulating a proxy
+		mutate func(req *http.Request)
+	}{
+		{
+			name: "HEAD rewritten to GET by proxy (Cloudflare cache behavior)",
+			mutate: func(req *http.Request) {
+				req.Method = http.MethodGet
+			},
+		},
+		{
+			name: "HEAD rewritten to GET and Accept-Encoding normalized to gzip, br",
+			mutate: func(req *http.Request) {
+				req.Method = http.MethodGet
+				req.Header.Set("Accept-Encoding", "gzip, br")
+			},
+		},
+		{
+			name: "HEAD rewritten to GET and Accept-Encoding stripped",
+			mutate: func(req *http.Request) {
+				req.Method = http.MethodGet
+				req.Header.Del("Accept-Encoding")
+			},
+		},
+		{
+			name: "Accept-Encoding stripped by proxy",
+			mutate: func(req *http.Request) {
+				req.Header.Del("Accept-Encoding")
+			},
+		},
+		{
+			name: "Accept-Encoding rewritten to gzip by proxy",
+			mutate: func(req *http.Request) {
+				req.Header.Set("Accept-Encoding", "gzip")
+			},
+		},
+		{
+			name: "Accept-Encoding rewritten to gzip, deflate, br by proxy",
+			mutate: func(req *http.Request) {
+				req.Header.Set("Accept-Encoding", "gzip, deflate, br")
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ak := RandString(32)
+			sk := RandString(64)
+			region := RandString(16)
+			creds := aws.Credentials{AccessKeyID: ak, SecretAccessKey: sk}
+			signature.ReloadKeys(map[string]string{ak: sk})
+			signer := v4signer.NewSigner()
+
+			// rclone's aws-sdk-go-v2 sends "Accept-Encoding: identity" on
+			// HeadObject and signs it.
+			req, err := http.NewRequest(http.MethodHead, "https://s3-endpoint.example.com/bin/obj.jpg", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Accept-Encoding", "identity")
+			if err := signer.SignHTTP(ctx, creds, req, bodyHash, serviceS3, region, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+
+			tc.mutate(req)
+
+			if result := signature.V4SignVerify(req); result != signature.ErrNone {
+				t.Errorf("expected ErrNone but got %+v", signature.GetAPIError(result))
+			}
+		})
+	}
+}
+
+func TestAcceptEncodingRewriteDoesNotMaskRealFailures(t *testing.T) {
+	ctx := context.Background()
+	bodyHash := "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+	ak := RandString(32)
+	sk := RandString(64)
+	region := RandString(16)
+	creds := aws.Credentials{AccessKeyID: ak, SecretAccessKey: sk}
+	signature.ReloadKeys(map[string]string{ak: sk})
+	signer := v4signer.NewSigner()
+
+	req, err := http.NewRequest(http.MethodHead, "https://s3-endpoint.example.com/bin/obj.jpg", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Accept-Encoding", "identity")
+	if err := signer.SignHTTP(ctx, creds, req, bodyHash, serviceS3, region, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	// Tamper with a different signed header: no Accept-Encoding fallback
+	// must rescue a genuinely broken signature.
+	req.Header.Set("X-Amz-Date", "20060102T150405Z")
+
+	result := signature.V4SignVerify(req)
+	if result == signature.ErrNone {
+		t.Errorf("expected an error for tampered request but got ErrNone")
+	}
+}
+
 func TestCheckExpiration(t *testing.T) {
 	ctx := context.Background()
 	originalTimeNow := signature.TimeNow

@@ -56,6 +56,12 @@ func extractSignedHeaders(signedHeaders []string, r *http.Request) (http.Header,
 		case "transfer-encoding":
 			// Go http server removes "host" from Request.Header
 			extractedSignedHeaders[http.CanonicalHeaderKey(header)] = r.TransferEncoding
+		case "accept-encoding":
+			// Reverse proxies rewrite or strip Accept-Encoding (Cloudflare
+			// does this on HEAD requests) after the client has signed it.
+			// The value is not recoverable, so seed the most common client
+			// value; v4SignVerify additionally retries other candidates.
+			extractedSignedHeaders.Set(header, "identity")
 		case "content-length":
 			// Signature-V4 spec excludes Content-Length from signed headers list for signature calculation.
 			// But some clients deviate from this rule. Hence we consider Content-Length for signature
