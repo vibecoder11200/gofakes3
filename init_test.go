@@ -31,8 +31,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/OpenListTeam/gofakes3"
-	"github.com/OpenListTeam/gofakes3/s3mem"
+	"github.com/vibecoder11200/gofakes3"
+	"github.com/vibecoder11200/gofakes3/s3mem"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	s3manager "github.com/aws/aws-sdk-go-v2/feature/s3/manager"

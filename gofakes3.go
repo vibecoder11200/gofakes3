@@ -17,7 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/OpenListTeam/gofakes3/signature"
+	"github.com/vibecoder11200/gofakes3/signature"
 	xml "github.com/minio/xxml"
 )
 

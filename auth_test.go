@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/OpenListTeam/gofakes3"
-	"github.com/OpenListTeam/gofakes3/signature"
+	"github.com/vibecoder11200/gofakes3"
+	"github.com/vibecoder11200/gofakes3/signature"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 )

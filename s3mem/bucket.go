@@ -5,8 +5,8 @@ import (
 	"io"
 	"time"
 
-	"github.com/OpenListTeam/gofakes3"
-	"github.com/OpenListTeam/gofakes3/internal/s3io"
+	"github.com/vibecoder11200/gofakes3"
+	"github.com/vibecoder11200/gofakes3/internal/s3io"
 	"github.com/ryszard/goskiplist/skiplist"
 )
 

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/OpenListTeam/gofakes3"
+	"github.com/vibecoder11200/gofakes3"
 )
 
 func TestVersionID(t *testing.T) {

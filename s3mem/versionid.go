@@ -6,7 +6,7 @@ import (
 	"math/big"
 	"sync"
 
-	"github.com/OpenListTeam/gofakes3"
+	"github.com/vibecoder11200/gofakes3"
 )
 
 var add1 = new(big.Int).SetInt64(1)

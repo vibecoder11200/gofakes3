@@ -14,8 +14,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/OpenListTeam/gofakes3"
-	"github.com/OpenListTeam/gofakes3/s3mem"
+	"github.com/vibecoder11200/gofakes3"
+	"github.com/vibecoder11200/gofakes3/s3mem"
 )
 
 func conditionalRequest(h http.Handler, method, target, body string, headers http.Header) *httptest.ResponseRecorder {
